@@ -1,0 +1,12 @@
+# Recipes are Python
+*.recipe  text diff=python linguist-language=python
+*.py      text diff=python
+
+# Binary files
+*.zip     binary
+*.epub    binary
+*.jpg     binary
+*.png     binary
+*.gif     binary
+*.ttf     binary
+*.otf     binary

@@ -1,0 +1,176 @@
+#!/usr/bin/env python
+# License: GPLv3 Copyright: 2015, Kovid Goyal <kovid at kovidgoyal.net>
+"""
+discovermagazine.com
+"""
+
+import json
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from html import unescape
+from urllib.error import URLError
+from xml.sax.saxutils import escape, quoteattr
+
+from calibre.utils.iso8601 import parse_iso8601
+from calibre.utils.xml_parse import safe_xml_fromstring
+from calibre.web.feeds.news import BasicNewsRecipe, classes
+
+SITE = 'https://www.discovermagazine.com'
+CDN = 'https://cdn.discovermagazine.com/'
+FEED_URL = SITE + '/rss/all'
+LOGIN_URL = SITE + '/login'
+LOGIN_FIELDS = {'#username': '', '#password': ''}
+LOGIN_SUBMIT = 'form.login-form button[type="submit"]'
+LOGIN_TIMEOUT = 90  # seconds
+
+
+def next_data(raw_html):
+    """The props of the page, which the site renders the whole page from."""
+    tag_start = raw_html.find('id="__NEXT_DATA__"')
+    if tag_start < 0:
+        raise ValueError('No __NEXT_DATA__ found in page')
+    start = raw_html.index('>', tag_start) + 1
+    end = raw_html.index('</script>', start)
+    return json.loads(raw_html[start:end])['props']['pageProps']
+
+
+def image_url(image, size='L'):
+    files = image.get('imageFiles') or ()
+    for wanted in (size, 'X', 'M', 'O'):
+        for f in files:
+            if f.get('size') == wanted and not f.get('path', '').endswith('.webp'):
+                return CDN + f['path']
+    return ''
+
+
+def image_html(image):
+    url = image_url(image)
+    if not url:
+        return ''
+    caption = ' '.join(x for x in (image.get('caption'), image.get('credit')) if x)
+    ans = ['<div class="lead-img"><img src={} alt={}/>'.format(quoteattr(url), quoteattr(image.get('altText') or ''))]
+    if caption:
+        # Captions and credits come as HTML fragments, with entities
+        ans.append(f'<div class="caption">{caption}</div>')
+    ans.append('</div>')
+    return ''.join(ans)
+
+
+def content_to_html(content):
+    title = content.get('title') or ''
+    lines = [f'<h1>{title}</h1>']
+    if content.get('summary'):
+        lines.append('<p class="summary">{}</p>'.format(content['summary']))
+    authors = ', '.join(p['displayName'] for p in content.get('people') or () if p.get('type') == 'Author' and p.get('displayName'))
+    byline = []
+    if authors:
+        byline.append('By ' + escape(authors))
+    published = (content.get('status') or {}).get('publishedDate')
+    if published:
+        byline.append(escape(parse_iso8601(published, assume_utc=True).strftime('%b %d, %Y')))
+    if byline:
+        lines.append('<p class="byline">{}</p>'.format(' | '.join(byline)))
+    for image in content.get('images') or ():
+        if image.get('type') == 'aImg':
+            lines.append(image_html(image))
+            break
+    lines.append('<div class="article-body">{}</div>'.format(content.get('body') or ''))
+    return '<html><head><title>{}</title></head><body>{}</body></html>'.format(title, '\n'.join(lines))
+
+
+class DiscoverMagazine(BasicNewsRecipe):
+    # The file name, and so the title, are kept from when this downloaded the
+    # monthly print edition, which the site no longer publishes as articles
+    title = 'Discover Magazine'
+    __author__ = 'Kovid Goyal'
+    description = (
+        'Science news and features from Discover Magazine. A subscription is needed for more than two articles. '
+        'Uses the Camoucat browser, which is downloaded on first use, as logging in to discovermagazine.com '
+        'needs a real browser.'
+    )
+    language = 'en'
+    encoding = 'utf-8'
+    tags = 'news, technology, science'
+    masthead_url = CDN + 'immutable-assets/images/logos/discover.svg'
+    oldest_article = 7  # days
+    max_articles_per_feed = 100
+    no_stylesheets = True
+    remove_attributes = ['style', 'width', 'height']
+    ignore_duplicate_articles = {'url'}
+    needs_subscription = 'optional'
+
+    # The login form will not submit without a reCAPTCHA token, which only a
+    # real browser gets
+    browser_type = 'camoufox'
+
+    remove_tags = [
+        # adverts, suggested articles and the subscribe now box
+        classes('ad-wrapper vert-unit clear-both shadow-gate'),
+        {'id': lambda x: x and x.startswith('trendmd-')},
+        {'name': ['iframe', 'script', 'noscript', 'form']},
+    ]
+
+    extra_css = '''
+        .summary { font-style: italic; }
+        .byline { font-size: small; color: #404040; }
+        .caption { font-size: small; font-style: italic; text-align: center; }
+        img { display: block; margin: 0 auto; max-width: 100%; }
+    '''
+
+    def get_browser(self, *args, **kwargs):
+        br = BasicNewsRecipe.get_browser(self, *args, **kwargs)
+        if self.username and self.password:
+            self.discover_login(br)
+        return br
+
+    def discover_login(self, br):
+        """Log br in. The cookies are shared by every tab, so the clones of br,
+        which the download threads use, are logged in as well."""
+        fields = dict(zip(LOGIN_FIELDS, (self.username, self.password)))
+        try:
+            br.submit_form(LOGIN_URL, fields, submit=LOGIN_SUBMIT, timeout=LOGIN_TIMEOUT).close()
+        except URLError as err:
+            raise ValueError(f'Failed to log in to discovermagazine.com, check your username and password. The error was: {err}') from err
+        raw = br.open(SITE).read().decode('utf-8', 'replace')
+        session = next_data(raw).get('session') or {}
+        if not (session.get('Authentication') or {}).get('authenticated'):
+            raise ValueError(f'Failed to log in to discovermagazine.com as {self.username}, check your username and password')
+        term = (session.get('Authorization') or {}).get('term')
+        self.log('Logged in to discovermagazine.com, with access:', term)
+        if term != 'Full':
+            self.log.warn(f'The discovermagazine.com account {self.username} does not have a subscription, only a few articles will be downloaded in full')
+
+    def parse_index(self):
+        raw = self.index_to_soup(FEED_URL, raw=True)
+        root = safe_xml_fromstring(raw)
+        cutoff = datetime.now(timezone.utc) - timedelta(days=self.oldest_article)
+        sections = defaultdict(list)
+        for item in root.iterfind('channel/item'):
+            url = (item.findtext('link') or '').strip()
+            if not url:
+                continue
+            pubdate = item.findtext('pubDate')
+            date = parsedate_to_datetime(pubdate) if pubdate else None
+            if date is not None and date < cutoff:
+                continue
+            # Titles in the feed are HTML escaped twice
+            title = unescape(item.findtext('title') or '').strip()
+            section = (item.findtext('category') or '').strip() or 'Articles'
+            article = {
+                'title': title,
+                'url': url,
+                'description': (item.findtext('description') or '').strip(),
+                'date': date.strftime('%a, %d %b %Y') if date else '',
+            }
+            if len(sections[section]) < self.max_articles_per_feed:
+                sections[section].append(article)
+                self.log(section, ':', title, url)
+        return sorted(sections.items())
+
+    def preprocess_raw_html(self, raw_html, url):
+        props = next_data(raw_html)
+        metering = props.get('metering') or {}
+        if metering and not metering.get('accessible', True):
+            self.log.warn('Only the beginning of the article is available without a subscription:', url)
+        return content_to_html(props['content'])

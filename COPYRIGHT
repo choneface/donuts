@@ -1,0 +1,57 @@
+Files: *
+Copyright: Copyright (C) 2008-2026 Kovid Goyal <kovid@kovidgoyal.net>
+License: GPL-3
+ The full text of the GPL is distributed as in
+ /usr/share/common-licenses/GPL-3 on Debian systems.
+
+Files: src/calibre_core/calibre/ebooks/htmlz/*
+Copyright: 2011, John Schember <john@nachtimwald.com>
+License: GPL-3
+ The full text of the GPL is distributed as in
+ /usr/share/common-licenses/GPL-3 on Debian systems.
+
+Files: src/calibre_core/calibre/ebooks/oeb/*
+Copyright: 2008, Marshall T. Vandegrift <llasram@gmail.com>
+License: GPL-3
+ The full text of the GPL is distributed as in
+ /usr/share/common-licenses/GPL-3 on Debian systems.
+
+Files: src/calibre_core/calibre/ebooks/txt/*
+Copyright: 2008, John Schember <john@nachtimwald.com>
+License: GPL-3
+ The full text of the GPL is distributed as in
+ /usr/share/common-licenses/GPL-3 on Debian systems.
+
+Files: src/calibre_core/calibre/ebooks/readability/*
+Copyright: Unknown
+License: Apache 2.0
+  The full text of the Apache 2.0 license is available at:
+  http://www.apache.org/licenses/LICENSE-2.0
+
+Files: src/calibre_core/calibre/ebooks/metadata/*
+Copyright: 2008, Ashish Kulkarni <kulkarni.ashish@gmail.com>
+Copyright: Copyright (C) 2006 Søren Roug, European Environment Agency
+License: GPL-3
+ The full text of the GPL is distributed as in
+ /usr/share/common-licenses/GPL-3 on Debian systems.
+
+Files: src/calibre_core/calibre/ebooks/unihandecode/*
+Copyright: 2010-2011, Hiroshi Miura <miurahr@linux.com>
+Copyright: 2009, John Schember
+Copyright: 2007, Russell Norris
+Copyright: 2001, Sean M. Burke
+License: GPL-3, Perl
+ The full text of the GPL is distributed as in
+ /usr/share/common-licenses/GPL-3 on Debian systems.
+
+Files: src/calibre_core/calibre/translations/dynamic.py
+Copyright: Copyright (C) 2008, Marshall T. Vandegrift
+License: GPL-3
+ The full text of the GPL is distributed as in
+ /usr/share/common-licenses/GPL-3 on Debian systems.
+
+Files: src/calibre_core/calibre_api/* src/calibre_core/calibre_extensions/* src/calibre_core/html5_parser/* scripts/*
+Copyright: 2026, the Donuts contributors
+License: GPL-3
+ Pure-Python replacements for calibre's C extensions and new code written
+ for this fork. The full text of the GPL is in the LICENSE file.
